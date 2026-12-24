@@ -1036,6 +1036,7 @@ struct HomeTipCtrl : VirtCtrl {
 // paints the border and background around the home search edit (the edit
 // itself is a real HWND on top). Decoration only, never a click target
 struct HomeSearchBorderCtrl : VirtCtrl {
+    MainWindow* win = nullptr;
     HomeSearchBorderCtrl();
     void Paint(VirtPaintCtx&) override;
 };
@@ -1078,7 +1079,11 @@ static int HomePageIconSize() {
 constexpr int kThumbsMiddleMargin = 32;
 // draw a gray separator line between list-view rows
 static bool gShowListSeparatorLine = false;
-constexpr int kSearchEditDy = 28;
+constexpr int kSearchEditDy = 32;
+
+static int HomeSearchIconSpace(int width) {
+    return width >= DpiScale(96) ? DpiScale(28) : 0;
+}
 constexpr int kSearchThumbnailsGapY = 28;
 constexpr int kHomeHeaderTopY = 24;
 constexpr int kHomeSearchMaxDx = 340;
@@ -1156,6 +1161,8 @@ static void PlaceHomeSearchEdit(MainWindow* win, const Rect& rcSearchBorder) {
     }
     int searchEditDy = DpiScale(kSearchEditDy);
     Rect rcEdit = {rcSearchBorder.x + 1, rcSearchBorder.y + 1, rcSearchBorder.dx - 2, searchEditDy};
+    int space = HomeSearchIconSpace(rcSearchBorder.dx);
+    rcEdit.SubLR(IsUIRtl() ? 0 : space, IsUIRtl() ? space : 0);
     LayoutToSize(win->homeSearchLayout, rcEdit.Size());
     win->homeSearchLayout->SetBounds(rcEdit);
 }
@@ -1812,7 +1819,7 @@ static void LayoutHomePage(HomePageLayout& l) {
 static void DrawHomeViewButton(Gfx* gfx, Pixmap* icon, Rect r, bool selected, bool hovered) {
     if (selected || hovered) {
         Color bg = AccentColor(ThemeMainWindowBackgroundColor(), selected ? 28 : 14);
-        gfx->FillRoundedRect(r, DpiScale(4), bg);
+        gfx->FillRoundedRect(r, DpiScale(7), bg);
     }
     if (icon) {
         gfx->DrawPixmap(icon, {r.x, r.y, icon->width, icon->height});
@@ -1964,7 +1971,7 @@ static void DrawHomeListRow(Gfx* gfx, ThumbnailLayout& thumb, const StrVec& filt
     Rect row = thumb.rcListRow;
     MeasureHomeListRowText(gfx, thumb, fontText, isRtl);
     if (isSelected) {
-        DrawHomeSelectionOutline(gfx, HomeSelectionOutlineRect(thumb), 4);
+        DrawHomeSelectionOutline(gfx, HomeSelectionOutlineRect(thumb), DpiScale(6));
     }
 
     if (gShowListSeparatorLine) {
@@ -2032,16 +2039,11 @@ static void DrawHomeListRow(Gfx* gfx, ThumbnailLayout& thumb, const StrVec& filt
     }
 }
 
-// a soft shadow under the page: three translucent layers, each a little
-// larger and lower than the last
+// A quiet mat behind the preview keeps the document itself uncropped.
 static void DrawHomeThumbnailShadow(Gfx* gfx, const Rect& page) {
-    bool light = IsLightColor(ThemeMainWindowBackgroundColor());
-    u8 alphas[] = {light ? (u8)10 : (u8)40, light ? (u8)14 : (u8)50, light ? (u8)26 : (u8)80};
-    for (int i = 0; i < 3; i++) {
-        int grow = DpiScale(3 - i);
-        Rect r(page.x - grow, page.y + DpiScale(i + 1), page.dx + (2 * grow), page.dy + grow);
-        gfx->FillRects(&r, 1, kColBlack, alphas[i]);
-    }
+    Rect mat = page;
+    mat.Inflate(DpiScale(4), DpiScale(4));
+    gfx->FillRoundedRect(mat, DpiScale(7), ThemeControlBackgroundColor(), ThemeEdgeColor());
 }
 
 // one thumbnail: the page image with a hairline and a shadow, the caption
@@ -2082,7 +2084,8 @@ static void DrawHomeThumbnail(Gfx* gfx, ThumbnailLayout& thumb, const StrVec& fi
     if (progress > 0) {
         int dx = (int)((float)page.dx * progress);
         int x = isRtl ? page.x + page.dx - dx : page.x;
-        gfx->FillRect({x, page.y + page.dy - kThumbsProgressDy, dx, kThumbsProgressDy}, ThemeAccentColor());
+        Rect bar{x, page.Bottom() - kThumbsProgressDy, dx, kThumbsProgressDy};
+        gfx->FillRoundedRect(bar, bar.dy / 2, ThemeHotEdgeColor());
     }
 
     Rect rcName = thumb.rcText;
@@ -2326,7 +2329,18 @@ HomeSearchBorderCtrl::HomeSearchBorderCtrl() {
 // border and fill around the search edit; the edit HWND sits inside, so only
 // the 1px frame and the padding around it are actually visible
 void HomeSearchBorderCtrl::Paint(VirtPaintCtx& ctx) {
-    ctx.gfx->FillRoundedRect(ctx.bounds, DpiScale(6), ThemeControlBackgroundColor(), ThemeEdgeColor());
+    Rect r = ctx.bounds;
+    Color edge = HomeSearchHasFocus(win) ? ThemeHotEdgeColor() : ThemeEdgeColor();
+    ctx.gfx->FillRoundedRect(r, DpiScale(9), ThemeControlBackgroundColor(), edge);
+    int space = HomeSearchIconSpace(r.dx);
+    if (space > 0) {
+        int size = DpiScale(16);
+        int x = IsUIRtl() ? r.Right() - space : r.x + space - size;
+        Pixmap* icon = GetCachedPixmapForSvg(Str(gIconSearch), size, size, ThemeWindowTextDisabledColor());
+        if (icon) {
+            ctx.gfx->DrawPixmap(icon, {x, r.y + (r.dy - size) / 2, size, size});
+        }
+    }
 }
 
 //--- tip links
@@ -2798,6 +2812,7 @@ static HomeChromeCtrl* EnsureHomeChrome(MainWindow* win) {
     chrome->AddChild(chrome->tip);
 
     chrome->searchBorder = new HomeSearchBorderCtrl();
+    chrome->searchBorder->win = win;
     chrome->AddChild(chrome->searchBorder);
 
     chrome->entries = new HomeEntriesCtrl();
@@ -3094,7 +3109,7 @@ static void DrawHomePageLayout(HomePageLayout& l) {
                     continue;
                 }
                 Color color = selection.explicitSelection ? kHomeSelectionColor : ThemeWindowTextColor();
-                DrawHomeRoundedOutline(gfx, HomeSelectionOutlineRect(t), DpiScale(2), color, DpiScale(2));
+                DrawHomeRoundedOutline(gfx, HomeSelectionOutlineRect(t), DpiScale(7), color, DpiScale(2));
             }
             gfx->PopClip();
         }

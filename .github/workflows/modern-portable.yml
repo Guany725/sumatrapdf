@@ -30,3 +30,15 @@ jobs:
           name: SumatraPDF-Modern-x64
           path: SumatraPDF-Modern-x64.exe
           if-no-files-found: error
+      - name: Check standalone launch in an empty directory
+        run: |
+          $dir = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'reader-test')
+          $exe = Copy-Item SumatraPDF-Modern-x64.exe $dir.FullName -PassThru
+          $p = Start-Process -FilePath $exe.FullName -WorkingDirectory $dir.FullName -WindowStyle Hidden -PassThru
+          try {
+            if (!$p.WaitForInputIdle(30000)) { throw 'UI did not initialize' }
+            Start-Sleep -Seconds 4
+            if ($p.HasExited) { throw "Reader exited: $($p.ExitCode)" }
+          } finally {
+            if (!$p.HasExited) { $p.Kill() }
+          }

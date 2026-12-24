@@ -501,6 +501,9 @@ void Edit::WndProc(ControlBase::WndProcEvent* ev) {
                     FillRect(hdc, &tr, bgBr);
                 }
                 Color col = gColsEdit[kColEditBottomBorder];
+                if (GetFocus() == hwnd && IsWindowEnabled(hwnd)) {
+                    col = GetSysColor(COLOR_HIGHLIGHT);
+                }
                 if (createdWithFrame) {
                     RECT fr{0, 0, w, h};
                     HBRUSH br = CreateSolidBrush(col);
@@ -609,6 +612,9 @@ int Edit::GetLeftTextMargin() {
 // moves to an in-place editor — that UAF'd Advanced Settings enum drop-downs).
 void Edit::OnCommand(ControlBase::CommandEvent* ev) {
     auto code = HIWORD(ev->wparam);
+    if ((code == EN_SETFOCUS || code == EN_KILLFOCUS) && (createdWithFrame || createdWithBottomBorder)) {
+        RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_FRAME);
+    }
     if (code == EN_CHANGE && onTextChanged.IsValid()) {
         onTextChanged.Call();
         ev->didHandle = true;

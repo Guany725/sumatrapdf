@@ -36,7 +36,7 @@
 #include "SidebarPanel.h"
 
 constexpr int kViewIconDx = 16;
-constexpr int kViewIconPad = 3;
+constexpr int kViewIconPad = 5;
 
 static const char* ViewIcon(SidebarView v) {
     switch (v) {
@@ -516,6 +516,8 @@ static void UpdateViewIcons(SidebarPanel* p, int dpi) {
         b->pixmap = GetCachedPixmapForSvg(svg, sz, sz);
         b->pixmapDisabled = GetCachedPixmapForSvg(svg, sz, sz, ThemeWindowTextDisabledColor());
         b->padding = Insets{pad, pad, pad, pad};
+        b->SetColor(kColIconBtnBgHover, ThemeHotBackgroundColor());
+        b->SetColor(kColIconBtnBgSelected, ThemeHotBackgroundColor());
         b->isSelected = p->view == v && p->hosted;
         b->SetIsEnabled(IsSidebarViewAvailable(p->win, v));
         if (IsDocumentOnlyView(v)) {
