@@ -237,7 +237,15 @@ void TabCtrl::Paint(VirtPaintCtx& ctx) {
         textColor = IsLightColor(tabBgCol) ? MkRgb(0xC4, 0x1E, 0x1E) : MkRgb(0xFF, 0x6A, 0x6A);
     }
 
-    gfx->FillRect(r, tabBgCol);
+    // Paint the rail first so the corners also clear on a partial repaint.
+    gfx->FillRect(r, GetColor(kColTabInactiveBg));
+    Rect face = r;
+    int gap = DpiScale(2);
+    face.SubLR(gap, gap);
+    face.SubTB(gap, gap);
+    if (!face.IsEmpty()) {
+        gfx->FillRoundedRect(face, DpiScale(7), tabBgCol);
+    }
 
     bool isRtl = IsTabsRtl(hwnd);
     PlatformFont* font = tabsCtrl->GetFont();
@@ -246,7 +254,11 @@ void TabCtrl::Paint(VirtPaintCtx& ctx) {
     TabGroupInfo* group = tabsCtrl->FindGroup(ti->groupId);
     if (group) {
         int stripe = DpiScale(kGroupStripeDy);
-        gfx->FillRect({r.x, r.Bottom() - stripe, r.dx, stripe}, group->color);
+        gfx->FillRoundedRect({r.x, r.Bottom() - stripe, r.dx, stripe}, stripe / 2, group->color);
+    } else if (IsSelected() && face.dx > DpiScale(16)) {
+        int w = std::min(face.dx / 3, DpiScale(32));
+        Color accent = IsLightColor(tabBgCol) ? MkRgb(35, 96, 187) : MkRgb(136, 190, 255);
+        gfx->FillRoundedRect({face.x + (face.dx - w) / 2, face.Bottom(), w, gap}, gap / 2, accent);
     }
 
     // draw text — inset from the close glyph (size varies with tab height),
@@ -388,7 +400,11 @@ void TabsPlusBtn::Paint(VirtPaintCtx& ctx) {
     Color bgCol = GetColor(kColTabBg);
     if (HasFlag(vwfHovered)) {
         bgCol = AccentColor(GetColor(kColTabInactiveBg), 10);
-        gfx->FillRect(r, bgCol);
+        Rect face = r;
+        int gap = DpiScale(3);
+        face.SubLR(gap, gap);
+        face.SubTB(gap, gap);
+        gfx->FillRoundedRect(face, DpiScale(6), bgCol);
     }
     Color col = TabTextColorForBackground(GetColor(kColTabText), bgCol);
     int cx = r.x + (r.dx / 2);
@@ -479,7 +495,7 @@ void TabGroupHeader::Paint(VirtPaintCtx& ctx) {
     if (HasFlag(vwfHovered)) {
         col = AccentColor(col, 12);
     }
-    gfx->FillRect(chip, col);
+    gfx->FillRoundedRect(chip, DpiScale(5), col);
 
     Str txt = g->label;
     if (len(txt) == 0) {

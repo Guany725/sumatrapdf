@@ -889,7 +889,7 @@ static void ApplyToolbarItemColors(VirtCtrl* w) {
         return;
     }
     if (auto* b = AsVirtButton(w)) {
-        // a toolbar button is a label that highlights on hover, not a box
+        b->cornerRadius = DpiScale(6);
         b->SetColor(kColBtnBg, kColorTransparent);
         b->SetColor(kColBtnBorder, kColorTransparent);
         b->SetColor(kColBtnBgHover, hover);
@@ -1223,7 +1223,7 @@ struct ToolbarHoverRow : VirtCtrl {
         bool enabled = IsEnabled();
         Rect r = ctx.bounds;
         if (enabled && HasFlag(vwfHovered)) {
-            ctx.gfx->FillRect(r, TbHoverColor());
+            ctx.gfx->FillRoundedRect(r, DpiScale(5), TbHoverColor());
         }
         int x = r.x + DpiScale(kHoverRowPadX);
         if (pixmap) {
@@ -1264,10 +1264,10 @@ struct ToolbarHoverCell : VirtCtrl {
         bool enabled = IsEnabled();
         Rect r = ctx.bounds;
         if (enabled && HasFlag(vwfHovered)) {
-            ctx.gfx->FillRect(r, TbHoverColor());
+            ctx.gfx->FillRoundedRect(r, DpiScale(5), TbHoverColor());
         }
         if (isCurrent) {
-            ctx.gfx->DrawRect(r, TbTextColor(), DpiScale(1));
+            ctx.gfx->FillRoundedRect(r, DpiScale(5), kColorTransparent, TbTextColor());
         }
         Color col = enabled ? TbTextColor() : TbDisabledColor();
         ctx.gfx->DrawText(text, r, gfxTextCenter | gfxTextVCenter, font, col);

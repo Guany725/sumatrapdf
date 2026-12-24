@@ -27,6 +27,7 @@ VirtButton* NewThemedButton(HWND hwndForDpi, Str text, PlatformFont* font, bool 
     auto* b = new VirtButton(text, font);
     b->SetIsDefault(isDefault);
     b->textPadding = DpiScaledInsets(5, 12);
+    b->cornerRadius = DpiScale(6);
     return b;
 }
 
@@ -2176,7 +2177,7 @@ void VirtListBox::Paint(VirtPaintCtx& ctx) {
                 onDrawItem.Call(&ev);
             } else {
                 if (isSel) {
-                    ctx.gfx->FillRect(r, colSel);
+                    ctx.gfx->FillRoundedRect(r, DpiScaleByDpi(GetDpi(), 5), colSel);
                 }
                 Rect rt = r;
                 rt.SubLR(padX, 0);
@@ -2195,7 +2196,7 @@ void VirtListBox::Paint(VirtPaintCtx& ctx) {
             thumb.Offset(orig.x, orig.y);
             // a slim thumb with a gap on both sides, like an overlay scrollbar
             thumb.SubLR(2, 2);
-            ctx.gfx->FillRect(thumb, colThumb);
+            ctx.gfx->FillRoundedRect(thumb, thumb.dx / 2, colThumb);
         }
     }
 
@@ -2921,6 +2922,10 @@ void VirtButton::Paint(VirtPaintCtx& ctx) {
         b.SubLR(2, 2);
         Color col = (textCol != kColorUnset) ? textCol : borderCol;
         if (col != kColorUnset && !b.IsEmpty()) {
+            if (cornerRadius > 2) {
+                ctx.gfx->FillRoundedRect(b, cornerRadius - 2, kColorTransparent, col);
+                return;
+            }
             ctx.gfx->FillRect({b.x, b.y, b.dx, 1}, col);
             ctx.gfx->FillRect({b.x, b.Bottom() - 1, b.dx, 1}, col);
             ctx.gfx->FillRect({b.x, b.y, 1, b.dy}, col);
@@ -3003,16 +3008,33 @@ void VirtIconButton::Paint(VirtPaintCtx& ctx) {
         drop.x = ctx.bounds.Right() - dropDx;
         drop.dx = dropDx;
     }
+    // Leave space between adjacent highlights without shrinking the hit targets.
+    int gap = DpiScaleByDpi(GetDpi(), 1);
+    int radius = DpiScaleByDpi(GetDpi(), 6);
+    auto highlight = [&](Rect r, Color color) {
+        r.SubLR(gap, gap);
+        r.SubTB(gap, gap);
+        if (!r.IsEmpty()) {
+            ctx.gfx->FillRoundedRect(r, std::min(radius, r.dx / 2), color);
+        }
+    };
     Color bgSel = GetColor(kColIconBtnBgSelected);
     // a disabled button's last checked state is leftover (e.g. Fit Single Page
     // after switching to the home page); don't paint it as selected
     if (isSelected && enabled && bgSel != kColorUnset) {
-        ctx.gfx->FillRect(action, bgSel);
+        highlight(action, bgSel);
     }
     Color bgHover = GetColor(kColIconBtnBgHover);
     if (enabled && HasFlag(vwfHovered) && bgHover != kColorUnset) {
         Rect hi = (dropDx > 0 && hoverOnDropdown) ? drop : action;
-        ctx.gfx->FillRect(hi, bgHover);
+        highlight(hi, bgHover);
+    }
+    // Keep the checked state visible even when hover covers the selection.
+    if (isSelected && enabled && !ColorSkipsPaint(bgSel) && padding.bottom >= 4 * gap) {
+        int width = std::min(action.dx / 3, DpiScaleByDpi(GetDpi(), 14));
+        int x = action.x + (action.dx - width) / 2;
+        Color mark = IsLightColor(bgSel) ? MkRgb(35, 96, 187) : MkRgb(136, 190, 255);
+        ctx.gfx->FillRoundedRect({x, action.Bottom() - 4 * gap, width, 2 * gap}, gap, mark);
     }
     Pixmap* px = (!enabled && pixmapDisabled) ? pixmapDisabled : pixmap;
     Rect r = ctx.content;
