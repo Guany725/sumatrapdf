@@ -3009,8 +3009,8 @@ void VirtIconButton::Paint(VirtPaintCtx& ctx) {
         drop.dx = dropDx;
     }
     // Leave space between adjacent highlights without shrinking the hit targets.
-    int gap = DpiScaleByDpi(GetDpi(), 1);
-    int radius = DpiScaleByDpi(GetDpi(), 6);
+    int gap = DpiScale(1);
+    int radius = DpiScale(6);
     auto highlight = [&](Rect r, Color color) {
         r.SubLR(gap, gap);
         r.SubTB(gap, gap);
@@ -3031,7 +3031,7 @@ void VirtIconButton::Paint(VirtPaintCtx& ctx) {
     }
     // Keep the checked state visible even when hover covers the selection.
     if (isSelected && enabled && !ColorSkipsPaint(bgSel) && padding.bottom >= 4 * gap) {
-        int width = std::min(action.dx / 3, DpiScaleByDpi(GetDpi(), 14));
+        int width = std::min(action.dx / 3, DpiScale(14));
         int x = action.x + (action.dx - width) / 2;
         Color mark = IsLightColor(bgSel) ? MkRgb(35, 96, 187) : MkRgb(136, 190, 255);
         ctx.gfx->FillRoundedRect({x, action.Bottom() - 4 * gap, width, 2 * gap}, gap, mark);
