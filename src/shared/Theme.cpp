@@ -32,12 +32,12 @@ TrN("Charcoal")
 static Str themesTxt = StrL(R"(Themes [
     [
         Name = Light
-        TextColor = #202630
+        TextColor = #000000
         BackgroundColor = #f2f4f7
         ControlBackgroundColor = #ffffff
         ActiveTabBackgroundColor = #ffffff
         InactiveTabBackgroundColor = #e9edf2
-        LinkColor = #235fb7
+        LinkColor = #0020a0
         DisabledTextColor = #737b87
         DarkerTextColor = #424956
         HotBackgroundColor = #e7eef9
