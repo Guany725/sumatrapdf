@@ -14,12 +14,17 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
-      - name: Include translations
-        run: bun cmd/trans-dl.ts --download-only
       - name: Build release binaries
         run: bun cmd/build.ts -all
       - name: Stage portable executable
         run: Copy-Item -LiteralPath out/rel64/SumatraPDF-static.exe -Destination SumatraPDF-Modern-x64.exe
+      - name: Check PE architecture and checksum
+        run: |
+          $file = 'SumatraPDF-Modern-x64.exe'
+          $bytes = [IO.File]::ReadAllBytes((Resolve-Path $file).Path)
+          $pe = [BitConverter]::ToInt32($bytes, 60)
+          if ([BitConverter]::ToUInt32($bytes,$pe) -ne 0x4550 -or [BitConverter]::ToUInt16($bytes,($pe+4)) -ne 0x8664) { throw "Invalid x64 PE" }
+          (Get-FileHash $file).Hash
       - uses: actions/upload-artifact@v4
         with:
           name: SumatraPDF-Modern-x64
