@@ -14,6 +14,12 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+      - name: Restore the last public upstream language catalog
+        shell: bash
+        run: |
+          mkdir -p .work
+          git show 'd6603d21f358ffb546cf85e4ff15e4e50ea05daa^:translations/translations.txt' > .work/translations.txt
+          grep -c '^cn:' .work/translations.txt
       - name: Build release binaries
         run: bun cmd/build.ts -all
       - name: Stage portable executable
@@ -34,11 +40,40 @@ jobs:
         run: |
           $dir = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'reader-test')
           $exe = Copy-Item SumatraPDF-Modern-x64.exe $dir.FullName -PassThru
-          $p = Start-Process -FilePath $exe.FullName -WorkingDirectory $dir.FullName -WindowStyle Hidden -PassThru
+          $p = Start-Process -FilePath $exe.FullName -WorkingDirectory $dir.FullName -ArgumentList "-for-testing","-lang","cn" -WindowStyle Hidden -PassThru
           try {
             if (!$p.WaitForInputIdle(30000)) { throw 'UI did not initialize' }
             Start-Sleep -Seconds 4
             if ($p.HasExited) { throw "Reader exited: $($p.ExitCode)" }
+            Add-Type -AssemblyName System.Drawing
+            Add-Type -TypeDefinition @'
+          using System;
+          using System.Runtime.InteropServices;
+          public class Capture {
+            [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
+            [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr h,int x,int y,int w,int height,bool repaint);
+            [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h,IntPtr dc,uint flags);
+            [DllImport("user32.dll")] public static extern IntPtr FindWindow(string cls,string title);
+          }
+          '@
+            $p.Refresh()
+            $h = $p.MainWindowHandle
+            if (!$h) { $h = [Capture]::FindWindow('SUMATRA_PDF_FRAME', $null) }
+            if ($h) {
+              [Capture]::ShowWindow($h, 9)
+              [Capture]::MoveWindow($h,0,0,1060,700,$true)
+              Start-Sleep -Seconds 2
+              $bmp = [Drawing.Bitmap]::new(1060,700)
+              $g = [Drawing.Graphics]::FromImage($bmp)
+              $dc = $g.GetHdc()
+              [Capture]::PrintWindow($h,$dc,2)
+              $g.ReleaseHdc($dc)
+              $g.Dispose()
+              $ms = [IO.MemoryStream]::new()
+              $bmp.Save($ms,[Drawing.Imaging.ImageFormat]::Png)
+              $s = [Convert]::ToBase64String($ms.ToArray())
+              for ($i=0;$i -lt $s.Length;$i+=3000) { Write-Output ("PREVIEW:" + $s.Substring($i,[Math]::Min(3000,$s.Length-$i))) }
+            }
           } finally {
             if (!$p.HasExited) { $p.Kill() }
           }
