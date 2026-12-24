@@ -406,7 +406,7 @@ struct MainWindow { // NOLINT(clang-analyzer-optin.performance.Padding)
     Point captionPressPt;
     bool isMenuOpen = false;
     Rect captionRect;
-    int backdropHeight = -1;
+    int backdropHeight = -2;
     bool backdropDark = false;
     bool backdropActive = false;
     HWND hwndCaptionOverlay = nullptr;

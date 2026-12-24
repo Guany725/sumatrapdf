@@ -3220,6 +3220,73 @@ static void PaintMarginGaps(MainWindow* win, Gfx* gfx) {
     }
 }
 
+// DoubleBuffer uses a top-down 32-bit DIB. GDI leaves its alpha undefined.
+// Set opacity from page geometry, never from the colors of PDF pixels.
+static void FinishDocumentBackdrop(DisplayModel* dm, DIBSECTION& dib, Rect dirty, bool material) {
+    Rect bitmapRect{0, 0, (int)dib.dsBm.bmWidth, (int)dib.dsBm.bmHeight};
+    dirty = dirty.Intersect(bitmapRect);
+    if (dirty.IsEmpty()) {
+        return;
+    }
+    GdiFlush();
+    auto* bits = (DWORD*)dib.dsBm.bmBits;
+    int stride = dib.dsBm.bmWidthBytes / 4;
+    auto makeOpaque = [&](Rect r) {
+        for (int y = r.y; y < r.Bottom(); ++y) {
+            DWORD* row = bits + y * stride;
+            for (int x = r.x; x < r.Right(); ++x) {
+                row[x] |= 0xff000000u;
+            }
+        }
+    };
+    if (!material) {
+        makeOpaque(dirty);
+        return;
+    }
+
+    // The background was cleared with BLACKNESS through a clip excluding
+    // every page. Add a soft contact shadow only on those cleared pixels.
+    int radius = std::max(2, DpiScale(5));
+    int count = dm->PageCount();
+    for (int i = 1; i <= count; ++i) {
+        PageInfo* info = dm->GetPageInfo(i);
+        if (!info || !info->isShown || info->visibleRatio == 0.0f) {
+            continue;
+        }
+        Rect page = info->pageOnScreen;
+        Rect paper = page.Intersect(dirty);
+        if (!paper.IsEmpty()) {
+            makeOpaque(paper);
+        }
+        for (int d = 1; d <= radius; ++d) {
+            Rect edge = page;
+            edge.Inflate(d, d);
+            Rect clip = edge.Intersect(dirty);
+            if (clip.IsEmpty()) {
+                continue;
+            }
+            DWORD alpha = (DWORD)(34 * (radius + 1 - d) / radius) << 24;
+            for (int y = clip.y; y < clip.Bottom(); ++y) {
+                DWORD* row = bits + y * stride;
+                if (y == edge.y || y == edge.Bottom() - 1) {
+                    for (int x = clip.x; x < clip.Right(); ++x) {
+                        if (!row[x]) {
+                            row[x] = alpha;
+                        }
+                    }
+                } else {
+                    if (clip.x == edge.x && !row[clip.x]) {
+                        row[clip.x] = alpha;
+                    }
+                    if (clip.Right() == edge.Right() && !row[clip.Right() - 1]) {
+                        row[clip.Right() - 1] = alpha;
+                    }
+                }
+            }
+        }
+    }
+}
+
 static bool DrawDocument(MainWindow* win, HDC hdc, Rect rcArea) {
     if (ReportIf(!win->AsFixed())) {
         return false;
@@ -3299,7 +3366,15 @@ static bool DrawDocument(MainWindow* win, HDC hdc, Rect rcArea) {
         }
     }
 
-    if (paintOnBlackWithoutShadow || colDocBg == kColorUnset) {
+    DIBSECTION dib{};
+    bool extended = win->backdropActive && win->backdropHeight < 0 &&
+                    GetObjectW(GetCurrentObject(hdc, OBJ_BITMAP), sizeof(dib), &dib) == sizeof(dib) &&
+                    dib.dsBm.bmBits && dib.dsBm.bmBitsPixel == 32 && dib.dsBmih.biHeight < 0;
+    bool material = extended && savedDC && !paintOnBlackWithoutShadow && !bgOverride->parsedOk && nGCols == 0 &&
+                    curTab && !curTab->bgColorCheckered && curTab->bgColor == kColorUnset;
+    if (material) {
+        PatBlt(hdc, rcArea.x, rcArea.y, rcArea.dx, rcArea.dy, BLACKNESS);
+    } else if (paintOnBlackWithoutShadow || colDocBg == kColorUnset) {
         paintBgOrCheckerboard(colDocBg, rcArea);
     } else if (0 == nGCols) {
         AutoDeleteBrush brush = CreateSolidBrush(colDocBg);
@@ -3555,6 +3630,9 @@ static bool DrawDocument(MainWindow* win, HDC hdc, Rect rcArea) {
     // frame is stale after a reload or jump. Flush the background. Issue #6136.
     if (!anyPageVisible) {
         shouldPaint = true;
+    }
+    if (extended) {
+        FinishDocumentBackdrop(dm, dib, rcArea, material);
     }
     return shouldPaint;
 }

@@ -240,9 +240,9 @@ void TabCtrl::Paint(VirtPaintCtx& ctx) {
     // Paint the rail first so the corners also clear on a partial repaint.
     gfx->FillRect(r, GetColor(kColTabInactiveBg));
     Rect face = r;
-    int gap = DpiScale(2);
+    int gap = DpiScale(3);
     face.SubLR(gap, gap);
-    face.SubTB(DpiScale(5), DpiScale(5));
+    face.SubTB(DpiScale(4), DpiScale(4));
     if (!face.IsEmpty()) {
         gfx->FillRoundedRect(face, DpiScale(9), tabBgCol);
     }
@@ -256,9 +256,9 @@ void TabCtrl::Paint(VirtPaintCtx& ctx) {
         int stripe = DpiScale(kGroupStripeDy);
         gfx->FillRoundedRect({r.x, r.Bottom() - stripe, r.dx, stripe}, stripe / 2, group->color);
     } else if (IsSelected() && face.dx > DpiScale(16)) {
-        int w = std::min(face.dx / 3, DpiScale(32));
+        int w = std::min(face.dx / 3, DpiScale(20));
         Color accent = IsLightColor(tabBgCol) ? MkRgb(35, 96, 187) : MkRgb(136, 190, 255);
-        gfx->FillRoundedRect({face.x + (face.dx - w) / 2, face.Bottom(), w, gap}, gap / 2, accent);
+        gfx->FillRoundedRect({face.x + (face.dx - w) / 2, face.Bottom() - gap, w, DpiScale(2)}, DpiScale(1), accent);
     }
 
     // draw text — inset from the close glyph (size varies with tab height),
@@ -340,6 +340,8 @@ void TabCtrl::Paint(VirtPaintCtx& ctx) {
 
     // the ✕ blends into the tab, so it takes the tab's background
     closeBtn->SetColor(kColCloseCircle, tabBgCol);
+    closeBtn->SetColor(kColCloseCircleHover, AccentColor(tabBgCol, 24));
+    closeBtn->SetColor(kColCloseXHover, textColor);
 }
 
 void TabCtrl::OnMouseDown(VirtMouseEvent* ev) {
@@ -404,7 +406,7 @@ void TabsPlusBtn::Paint(VirtPaintCtx& ctx) {
         int gap = DpiScale(3);
         face.SubLR(gap, gap);
         face.SubTB(gap, gap);
-        gfx->FillRoundedRect(face, DpiScale(6), bgCol);
+        gfx->FillRoundedRect(face, DpiScale(9), bgCol);
     }
     Color col = TabTextColorForBackground(GetColor(kColTabText), bgCol);
     int cx = r.x + (r.dx / 2);

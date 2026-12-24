@@ -7500,11 +7500,13 @@ static bool SidebarFloats(MainWindow* win) {
     return win->uiState.sidebarTopVisible || win->uiState.sidebarBottomVisible;
 }
 
-// The tab strip is a child HWND. Only extend the glass through the caption,
-// never through the GDI document canvas or a floating full-screen toolbar.
+// A negative cached extent means the document canvas shares the frame material.
 static void UpdateCaptionBackdrop(MainWindow* win, int height) {
     HWND frame = win->hwndFrame;
     bool dark = !IsLightColor(ThemeControlBackgroundColor());
+    if (win->AsFixed() && !win->IsFullScreenOrPresentation()) {
+        height = -1;
+    }
     if (ThemeUsesHighContrastColors()) {
         height = 0;
     }
@@ -7518,13 +7520,13 @@ static void UpdateCaptionBackdrop(MainWindow* win, int height) {
     // DWMWA_SYSTEMBACKDROP_TYPE and DWMSBT_TABBEDWINDOW (Windows 11 22H2).
     // Older DWM versions reject this attribute. Keep the opaque paint path there.
     constexpr DWORD backdropAttr = 38;
-    int type = height > 0 ? 4 : 1;
+    int type = height != 0 ? 4 : 1;
     if (SUCCEEDED(DwmSetWindowAttribute(frame, backdropAttr, &type, sizeof(type)))) {
         BOOL useDark = dark && !ThemeUsesHighContrastColors();
         DwmSetWindowAttribute(frame, 20, &useDark, sizeof(useDark));
-        MARGINS margins{0, 0, height, 0};
+        MARGINS margins = height < 0 ? MARGINS{-1, -1, -1, -1} : MARGINS{0, 0, height, 0};
         HRESULT hr = DwmExtendFrameIntoClientArea(frame, &margins);
-        win->backdropActive = height > 0 && SUCCEEDED(hr);
+        win->backdropActive = height != 0 && SUCCEEDED(hr);
         if (FAILED(hr)) {
             type = 1;
             DwmSetWindowAttribute(frame, backdropAttr, &type, sizeof(type));
@@ -7532,6 +7534,9 @@ static void UpdateCaptionBackdrop(MainWindow* win, int height) {
     }
     if (wasActive != win->backdropActive || win->backdropActive) {
         InvalidateRect(frame, nullptr, FALSE);
+        if (win->hwndCanvas) {
+            InvalidateRect(win->hwndCanvas, nullptr, FALSE);
+        }
     }
 }
 
@@ -14170,10 +14175,7 @@ static LRESULT CustomCaptionFrameProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp,
                 SetLayout(memDC, 0);
             }
             {
-                // GDI black clears the extended frame. Keep a solid surface for
-                // classic title text, which has no alpha channel.
-                bool glass = win->backdropActive && (SettingsUseTabs() || win->tabsVisible);
-                HBRUSH brCap = CreateSolidBrush(glass ? RGB(0, 0, 0) : ThemeControlBackgroundColor());
+                HBRUSH brCap = CreateSolidBrush(ThemeControlBackgroundColor());
                 RECT rcFill = ToRECT(captionArea);
                 HdcFillRect(memDC, ToRect(rcFill), brCap);
                 DeleteObject(brCap);
@@ -14200,6 +14202,24 @@ static LRESULT CustomCaptionFrameProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp,
             PaintFrameTopEdge(win, memDC);
             if (isRtl) {
                 SetLayout(hdc, 0);
+            }
+            if (win->backdropActive && !captionArea.IsEmpty()) {
+                // Restore alpha after GDI painting. The system buttons share the
+                // rail material; their glyphs and hover fills remain opaque.
+                DIBSECTION dib{};
+                HGDIOBJ bitmap = GetCurrentObject(memDC, OBJ_BITMAP);
+                if (GetObjectW(bitmap, sizeof(dib), &dib) == sizeof(dib) && dib.dsBm.bmBits &&
+                    dib.dsBm.bmBitsPixel == 32 && dib.dsBmih.biHeight < 0) {
+                    GdiFlush();
+                    Color bg = ThemeControlBackgroundColor();
+                    DWORD key = RGB(GetBValue(bg), GetGValue(bg), GetRValue(bg));
+                    auto* pixels = (DWORD*)dib.dsBm.bmBits;
+                    int count = dib.dsBm.bmWidth * dib.dsBm.bmHeight;
+                    for (int i = 0; i < count; i++) {
+                        DWORD rgb = pixels[i] & 0xffffff;
+                        pixels[i] = rgb == key ? 0 : rgb | 0xff000000u;
+                    }
+                }
             }
             buffer.Flush(hdc);
 
@@ -14260,7 +14280,7 @@ static LRESULT CustomCaptionFrameProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp,
 
         case WM_DWMCOMPOSITIONCHANGED:
         case WM_DWMCOLORIZATIONCOLORCHANGED:
-            win->backdropHeight = -1;
+            win->backdropHeight = -2;
             UpdateCaptionBackdrop(win, win->tabsInTitlebar && gSettings->showCaption && !win->IsFullScreenOrPresentation()
                                            ? win->captionRect.Bottom()
                                            : 0);

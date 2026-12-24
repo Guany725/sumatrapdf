@@ -3010,10 +3010,11 @@ void VirtIconButton::Paint(VirtPaintCtx& ctx) {
     }
     // Leave space between adjacent highlights without shrinking the hit targets.
     int gap = DpiScale(1);
-    int radius = DpiScale(6);
+    int radius = DpiScale(8);
     auto highlight = [&](Rect r, Color color) {
         r.SubLR(gap, gap);
-        r.SubTB(gap, gap);
+        int inset = padding.top >= DpiScale(8) ? DpiScale(4) : gap;
+        r.SubTB(inset, inset);
         if (!r.IsEmpty()) {
             ctx.gfx->FillRoundedRect(r, std::min(radius, r.dx / 2), color);
         }
@@ -3034,7 +3035,7 @@ void VirtIconButton::Paint(VirtPaintCtx& ctx) {
         int width = std::min(action.dx / 3, DpiScale(14));
         int x = action.x + (action.dx - width) / 2;
         Color mark = IsLightColor(bgSel) ? MkRgb(35, 96, 187) : MkRgb(136, 190, 255);
-        ctx.gfx->FillRoundedRect({x, action.Bottom() - 4 * gap, width, 2 * gap}, gap, mark);
+        ctx.gfx->FillRoundedRect({x, action.Bottom() - DpiScale(4), width, DpiScale(2)}, gap, mark);
     }
     Pixmap* px = (!enabled && pixmapDisabled) ? pixmapDisabled : pixmap;
     Rect r = ctx.content;
