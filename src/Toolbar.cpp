@@ -536,7 +536,7 @@ void SetPdfAnnotationsToolbarEnabled(MainWindow* win, bool enabled) {
 }
 
 // space left and right of the toolbar's button rows
-constexpr int kToolbarRowPadX = 4;
+constexpr int kToolbarRowPadX = 10;
 
 // natural width of the toolbar content (buttons + page box); the find bar
 // floats separately so the page-total label is the rightmost element
@@ -2675,7 +2675,7 @@ static void OnToolbarMouseLeave(MainWindow* win) {
 // a separator is a gap between button groups, not a line
 static VirtCtrl* MakeToolbarSeparator(int rowDy) {
     auto* sep = new VirtCustom();
-    sep->idealSize = {DpiScale(12), rowDy};
+    sep->idealSize = {DpiScale(16), rowDy};
     sep->SetFlag(vwfNoHitTest, true);
     return sep;
 }
@@ -2701,7 +2701,7 @@ static void BuildToolbarLayout(MainWindow* win) {
     win->chapterEdit = nullptr;
 
     int cyPad = ToolbarCyPad();
-    int iconPad = DpiScale(6);
+    int iconPad = DpiScale(8);
     tb->rowDy = ToolbarRowDy(tb->iconSize);
     Color fg = TbTextColor();
     Color dis = TbDisabledColor();

@@ -118,10 +118,9 @@ Color TbEdgeColor() {
     return ThemeEdgeColor();
 }
 
-// Old Win32 toolbar: TBMETRICS.cyPad defaults to 6, then we added DpiScale(2).
-// TB_SETBUTTONSIZE cannot go below image + 2*cyPad, so that was the bar height.
+// Use the same logical inset for layout, hit testing and overlay sizing.
 int ToolbarCyPad() {
-    return 6 + DpiScale(2);
+    return DpiScale(10);
 }
 
 int ToolbarRowDy(int iconSize) {

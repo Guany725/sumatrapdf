@@ -7450,7 +7450,7 @@ static void SyncCaptionLayout(MainWindow* win) {
     SetVis(win->capRow2Lead, twoRow && hasFileTabs && isRtl);
     SetVis(win->capRow2Trail, twoRow && hasFileTabs);
 
-    win->capGap->dx = kTabsButtonGapX;
+    win->capGap->dx = DpiScale(kTabsButtonGapX);
     win->capTabsRow1->dy = tabHeight + 2;
     win->capTabsRow2->dy = tabHeight;
 
@@ -7498,6 +7498,41 @@ static bool SidebarFloats(MainWindow* win) {
         return false;
     }
     return win->uiState.sidebarTopVisible || win->uiState.sidebarBottomVisible;
+}
+
+// The tab strip is a child HWND. Only extend the glass through the caption,
+// never through the GDI document canvas or a floating full-screen toolbar.
+static void UpdateCaptionBackdrop(MainWindow* win, int height) {
+    HWND frame = win->hwndFrame;
+    bool dark = !IsLightColor(ThemeControlBackgroundColor());
+    if (ThemeUsesHighContrastColors()) {
+        height = 0;
+    }
+    if (win->backdropHeight == height && win->backdropDark == dark) {
+        return;
+    }
+    win->backdropHeight = height;
+    win->backdropDark = dark;
+    bool wasActive = win->backdropActive;
+    win->backdropActive = false;
+    // DWMWA_SYSTEMBACKDROP_TYPE and DWMSBT_TABBEDWINDOW (Windows 11 22H2).
+    // Older DWM versions reject this attribute. Keep the opaque paint path there.
+    constexpr DWORD backdropAttr = 38;
+    int type = height > 0 ? 4 : 1;
+    if (SUCCEEDED(DwmSetWindowAttribute(frame, backdropAttr, &type, sizeof(type)))) {
+        BOOL useDark = dark && !ThemeUsesHighContrastColors();
+        DwmSetWindowAttribute(frame, 20, &useDark, sizeof(useDark));
+        MARGINS margins{0, 0, height, 0};
+        HRESULT hr = DwmExtendFrameIntoClientArea(frame, &margins);
+        win->backdropActive = height > 0 && SUCCEEDED(hr);
+        if (FAILED(hr)) {
+            type = 1;
+            DwmSetWindowAttribute(frame, backdropAttr, &type, sizeof(type));
+        }
+    }
+    if (wasActive != win->backdropActive || win->backdropActive) {
+        InvalidateRect(frame, nullptr, FALSE);
+    }
 }
 
 static bool RelayoutFrame(MainWindow* win, bool updateToolbars, int sidebarDx) {
@@ -7882,6 +7917,7 @@ static bool RelayoutFrame(MainWindow* win, bool updateToolbars, int sidebarDx) {
     }
 
     dh.End();
+    UpdateCaptionBackdrop(win, showCaption ? win->captionRect.Bottom() : 0);
     SigBarSetVisible(win, showSigBar);
     if (showSigBar) {
         SigBarUpdate(win);
@@ -13963,9 +13999,13 @@ static void DrawCaptionButton(MainWindow* win, HDC hdc, ButtonInfo* bi) {
         Color c = ThemeWindowTextColor();
         u8 r, g, b;
         UnpackColor(c, r, g, b);
-        float width = floorf((float)rc.dy / 8.0f);
+        gfx.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+        float width = 1.6f * (float)DpiGet() / 96.f;
         Pen p(Gdiplus::Color(r, g, b), width);
-        rc.Inflate(-(int)lroundf((float)rc.dx * 0.2f), -(int)lroundf((float)rc.dy * 0.3f));
+        int halfW = DpiScale(8);
+        int halfH = DpiScale(5);
+        rc.Inflate(halfW - rc.dx / 2, halfH - rc.dy / 2);
+        p.SetLineCap(Gdiplus::LineCapRound, Gdiplus::LineCapRound, Gdiplus::DashCapRound);
         for (int i = 0; i < 3; i++) {
             gfx.DrawLine(&p, rc.x, rc.y + (i * rc.dy / 2), rc.x + rc.dx, rc.y + (i * rc.dy / 2));
         }
@@ -14130,7 +14170,10 @@ static LRESULT CustomCaptionFrameProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp,
                 SetLayout(memDC, 0);
             }
             {
-                HBRUSH brCap = CreateSolidBrush(ThemeControlBackgroundColor());
+                // GDI black clears the extended frame. Keep a solid surface for
+                // classic title text, which has no alpha channel.
+                bool glass = win->backdropActive && (SettingsUseTabs() || win->tabsVisible);
+                HBRUSH brCap = CreateSolidBrush(glass ? RGB(0, 0, 0) : ThemeControlBackgroundColor());
                 RECT rcFill = ToRECT(captionArea);
                 HdcFillRect(memDC, ToRect(rcFill), brCap);
                 DeleteObject(brCap);
@@ -14215,7 +14258,12 @@ static LRESULT CustomCaptionFrameProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp,
             return result;
         }
 
+        case WM_DWMCOMPOSITIONCHANGED:
         case WM_DWMCOLORIZATIONCOLORCHANGED:
+            win->backdropHeight = -1;
+            UpdateCaptionBackdrop(win, win->tabsInTitlebar && gSettings->showCaption && !win->IsFullScreenOrPresentation()
+                                           ? win->captionRect.Bottom()
+                                           : 0);
             InvalidateFrameTopEdge(win);
             break;
 

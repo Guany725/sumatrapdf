@@ -406,6 +406,9 @@ struct MainWindow { // NOLINT(clang-analyzer-optin.performance.Padding)
     Point captionPressPt;
     bool isMenuOpen = false;
     Rect captionRect;
+    int backdropHeight = -1;
+    bool backdropDark = false;
+    bool backdropActive = false;
     HWND hwndCaptionOverlay = nullptr;
     bool captionOverlayShown = false;
     // docked toolbar's y before the revealed caption pushed it down; -1 if not

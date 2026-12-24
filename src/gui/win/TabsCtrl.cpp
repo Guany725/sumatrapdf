@@ -157,7 +157,7 @@ Size TabCtrl::GetIdealSize() {
 // Close glyph grows with tab height (taller UI fonts / tab bar) so it
 // stays usable on touch; floor 16 DIP, cap 28 DIP (issue #5220).
 static int CloseGlyphDx(int tabDy) {
-    int closeDy = limitValue(tabDy - DpiScale(6), DpiScale(16), DpiScale(28));
+    int closeDy = limitValue(tabDy - DpiScale(12), DpiScale(16), DpiScale(20));
     return std::min(closeDy, tabDy);
 }
 
@@ -242,9 +242,9 @@ void TabCtrl::Paint(VirtPaintCtx& ctx) {
     Rect face = r;
     int gap = DpiScale(2);
     face.SubLR(gap, gap);
-    face.SubTB(gap, gap);
+    face.SubTB(DpiScale(5), DpiScale(5));
     if (!face.IsEmpty()) {
-        gfx->FillRoundedRect(face, DpiScale(7), tabBgCol);
+        gfx->FillRoundedRect(face, DpiScale(9), tabBgCol);
     }
 
     bool isRtl = IsTabsRtl(hwnd);
@@ -264,7 +264,7 @@ void TabCtrl::Paint(VirtPaintCtx& ctx) {
     // draw text — inset from the close glyph (size varies with tab height),
     // or using the full tab width when the ✕ is hidden
     Rect rTxt = r;
-    int textPad = DpiScale(8);
+    int textPad = DpiScale(12);
     int textGap = DpiScale(4);
     bool closeVisible = CloseVisible();
     if (isRtl) {
@@ -409,7 +409,7 @@ void TabsPlusBtn::Paint(VirtPaintCtx& ctx) {
     Color col = TabTextColorForBackground(GetColor(kColTabText), bgCol);
     int cx = r.x + (r.dx / 2);
     int cy = r.y + (r.dy / 2);
-    int arm = r.dy / 5;
+    int arm = std::min(r.dy / 5, DpiScale(6));
     gfx->DrawLineAA({cx - arm, cy}, {cx + arm, cy}, col, 2.0f, 255);
     gfx->DrawLineAA({cx, cy - arm}, {cx, cy + arm}, col, 2.0f, 255);
 }
@@ -662,7 +662,7 @@ static int FitToNameDx(TabsCtrl* tabs, TabInfo* ti, int tabDy) {
     if (!font) {
         return tabs->tabDefaultDx;
     }
-    int dx = DpiScale(8) + PlatformFontMeasureText(font, ti->text).dx + 1;
+    int dx = DpiScale(12) + PlatformFontMeasureText(font, ti->text).dx + 1;
     if (len(ti->pageText) > 0) {
         PlatformFont* pageFont = GetScaledPlatformFont(font, 85);
         dx += PlatformFontMeasureText(pageFont ? pageFont : font, ti->pageText).dx;
@@ -815,6 +815,23 @@ void TabsCtrl::LayoutTabs() {
     }
     if (!isRtl) {
         plusBtn->SetBounds({rect.x + x, rect.y, plusDx, dy});
+    }
+
+    // The unused title strip is already HTTRANSPARENT. Let the parent
+    // compose its backdrop there instead of covering it with a child DC.
+    int used = std::min(totalW + plusDx, rect.dx);
+    RECT oldBounds{};
+    int regionKind = GetWindowRgnBox(hwnd, &oldBounds);
+    if (inTitleBar && used > 0 && used < rect.dx && dy > 0) {
+        int left = isRtl ? rect.dx - used : 0;
+        if (regionKind == 0 || oldBounds.left != left || oldBounds.right != left + used || oldBounds.bottom != dy) {
+            HRGN region = CreateRectRgn(left, 0, left + used, dy);
+            if (region && !SetWindowRgn(hwnd, region, TRUE)) {
+                DeleteObject(region);
+            }
+        }
+    } else if (regionKind != 0) {
+        SetWindowRgn(hwnd, nullptr, TRUE);
     }
 }
 
@@ -1377,7 +1394,7 @@ LRESULT TabsCtrl::WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             if (clientRc.IsEmpty()) {
                 return 0;
             }
-            Color bgCol = GetColor(kColTabBg);
+            Color bgCol = GetColor(kColTabInactiveBg);
             if (vroot) {
                 PaintVirtTree(vroot, hdc, clientRc, bgCol);
             } else {
